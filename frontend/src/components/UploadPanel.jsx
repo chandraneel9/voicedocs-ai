@@ -7,6 +7,8 @@ import {
   X,
 } from "lucide-react";
 
+const API_BASE_URL = "http://10.42.0.254:8000";
+
 function UploadPanel({
   onClose,
   onUpload,
@@ -14,17 +16,59 @@ function UploadPanel({
   const inputRef = useRef(null);
 
   const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
-  function handleFiles(files) {
+  async function handleFiles(files) {
     if (!files || files.length === 0) {
       return;
     }
 
-    Array.from(files).forEach((file) => {
-      onUpload(file);
-    });
+    setIsUploading(true);
+    setUploadError("");
 
-    onClose();
+    try {
+      for (const file of Array.from(files)) {
+        const formData = new FormData();
+
+        // IMPORTANT:
+        // Backend expects the multipart field to be named "file".
+        formData.append("file", file);
+
+        const response = await fetch(
+          `${API_BASE_URL}/api/documents/upload`,
+          {
+            method: "POST",
+            body: formData,
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Upload failed for ${file.name} (${response.status})`
+          );
+        }
+
+        // Backend currently returns JSON.
+        // We don't need the response body for the UI yet.
+        await response.json();
+
+        // Only add the file to the frontend library
+        // after the backend successfully accepts it.
+        onUpload(file);
+      }
+
+      onClose();
+    } catch (error) {
+      console.error("Upload error:", error);
+
+      setUploadError(
+        error.message ||
+          "Could not upload the file. Please try again."
+      );
+    } finally {
+      setIsUploading(false);
+    }
   }
 
   function handleDrop(event) {
@@ -33,18 +77,6 @@ function UploadPanel({
     setIsDragging(false);
 
     handleFiles(event.dataTransfer.files);
-  }
-
-  function getFileIcon(file) {
-    if (file.type.startsWith("audio/")) {
-      return <Music size={28} />;
-    }
-
-    if (file.type.startsWith("video/")) {
-      return <Video size={28} />;
-    }
-
-    return <FileText size={28} />;
   }
 
   return (
@@ -61,6 +93,7 @@ function UploadPanel({
           <button
             className="close-button"
             onClick={onClose}
+            disabled={isUploading}
           >
             <X size={19} />
           </button>
@@ -76,20 +109,36 @@ function UploadPanel({
           }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
-          onClick={() => inputRef.current?.click()}
+          onClick={() => {
+            if (!isUploading) {
+              inputRef.current?.click();
+            }
+          }}
         >
           <div className="drop-icon">
             <Upload size={30} />
           </div>
 
-          <h4>
-            Drop files here or click to browse
-          </h4>
+          {isUploading ? (
+            <>
+              <h4>Uploading...</h4>
 
-          <p>
-            PDF, TXT, MP3, WAV, MP4 and other supported
-            formats
-          </p>
+              <p>
+                Processing your file. Please wait.
+              </p>
+            </>
+          ) : (
+            <>
+              <h4>
+                Drop files here or click to browse
+              </h4>
+
+              <p>
+                PDF, TXT, MP3, WAV, MP4 and other
+                supported formats
+              </p>
+            </>
+          )}
 
           <input
             ref={inputRef}
@@ -97,11 +146,27 @@ function UploadPanel({
             hidden
             multiple
             accept=".pdf,.txt,.mp3,.wav,.m4a,.mp4,.mov"
+            disabled={isUploading}
             onChange={(event) =>
               handleFiles(event.target.files)
             }
           />
         </div>
+
+        {uploadError && (
+          <div
+            style={{
+              marginTop: "12px",
+              padding: "10px 12px",
+              borderRadius: "8px",
+              fontSize: "13px",
+              color: "#ff6b6b",
+              background: "rgba(255, 107, 107, 0.08)",
+            }}
+          >
+            {uploadError}
+          </div>
+        )}
 
         <div className="upload-info">
           <div>

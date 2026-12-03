@@ -4,6 +4,8 @@ import Sidebar from "../components/Sidebar";
 import ChatWindow from "../components/ChatWindow";
 import UploadPanel from "../components/UploadPanel";
 
+const API_BASE_URL = "http://10.42.0.254:8000";
+
 function Dashboard() {
   const [documents, setDocuments] = useState([
     {
@@ -23,14 +25,11 @@ function Dashboard() {
     },
   ]);
 
-  const [selectedDocument, setSelectedDocument] =
-    useState(null);
+  const [selectedDocument, setSelectedDocument] = useState(null);
 
-  const [showUpload, setShowUpload] =
-    useState(false);
+  const [showUpload, setShowUpload] = useState(false);
 
-  const [isLoading, setIsLoading] =
-    useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
   const [messages, setMessages] = useState([]);
 
@@ -40,16 +39,12 @@ function Dashboard() {
 
     let type = "pdf";
 
-    if (
-      ["mp3", "wav", "m4a"].includes(extension)
-    ) {
+    if (["mp3", "wav", "m4a"].includes(extension)) {
       type = "audio";
     }
 
     if (
-      ["mp4", "mov", "avi", "mkv"].includes(
-        extension
-      )
+      ["mp4", "mov", "avi", "mkv"].includes(extension)
     ) {
       type = "video";
     }
@@ -79,42 +74,57 @@ function Dashboard() {
 
     setIsLoading(true);
 
-    /*
-     * TEMPORARY FRONTEND DEMO RESPONSE.
-     *
-     * We will replace this with the FastAPI API
-     * after the UI is complete.
-     */
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/chat`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            question: question,
+          }),
+        }
+      );
 
-    setTimeout(() => {
+      if (!response.ok) {
+        throw new Error(
+          `Backend returned ${response.status}`
+        );
+      }
+
+      const data = await response.json();
+
       const assistantMessage = {
         role: "assistant",
         content:
-          "This is a frontend demonstration response. The RAG backend will be connected here next.",
-        sources: [
-          {
-            filename:
-              "voicedocs_test_audio.mp3",
-            source_type: "audio",
-            start: 0,
-            end: 6,
-          },
-          {
-            filename:
-              "IoT Mid Term 2 Notes.pdf",
-            source_type: "pdf",
-            page: 1,
-          },
-        ],
+          data.answer ||
+          "I couldn't generate an answer.",
+        sources: data.sources || [],
       };
 
       setMessages((previous) => [
         ...previous,
         assistantMessage,
       ]);
+    } catch (error) {
+      console.error("Chat API error:", error);
 
+      const errorMessage = {
+        role: "assistant",
+        content:
+          "Sorry, I couldn't connect to the VoiceDocs AI backend. Please make sure the backend is running.",
+        sources: [],
+      };
+
+      setMessages((previous) => [
+        ...previous,
+        errorMessage,
+      ]);
+    } finally {
       setIsLoading(false);
-    }, 800);
+    }
   }
 
   return (
@@ -123,9 +133,7 @@ function Dashboard() {
         documents={documents}
         selectedDocument={selectedDocument}
         onSelectDocument={setSelectedDocument}
-        onUploadClick={() =>
-          setShowUpload(true)
-        }
+        onUploadClick={() => setShowUpload(true)}
       />
 
       <ChatWindow
